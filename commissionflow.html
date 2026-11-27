@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CommissionFlow</title>
+
+  <!-- ============ CSS: controls how everything LOOKS ============ -->
+  <style>
+    /* Variables: change a colour once, it updates everywhere */
+    :root {
+      --bg: #f5f7fa;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #d9dee5;
+      --primary: #1d4ed8;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 24px 16px;
+    }
+
+    h1 { margin: 0 0 4px; font-size: 1.6rem; }
+    h2 { margin: 0 0 16px; font-size: 1.1rem; }
+    .subtitle { margin: 0 0 24px; color: var(--muted); }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+
+    /* Grid: 2 columns on wide screens, 1 on phones */
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 520px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; }
+
+    input, select {
+      width: 100%;
+      background: #fff;
+      padding: 10px;
+      font-size: 1rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    input:focus, select:focus { outline: 2px solid var(--primary); border-color: transparent; }
+
+    .buttons { display: flex; gap: 10px; margin-top: 20px; }
+
+    button {
+      padding: 10px 18px;
+      font-size: 1rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #fff;
+      cursor: pointer;
+    }
+    button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+    .error { color: #b91c1c; margin-top: 12px; min-height: 1.2em; }
+
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+    th { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; }
+    td.num, th.num { text-align: right; }
+
+    .total-row td { font-weight: 700; border-bottom: none; }
+
+    input:disabled, select:disabled { background: #f3f4f6; color: var(--muted); cursor: not-allowed; }
+    .note { margin: -8px 0 16px; font-size: 0.85rem; color: var(--muted); }
+
+    .hidden { display: none; }
+  </style>
+</head>
+
+<body>
+  <!-- ============ HTML: the STRUCTURE (what is on the page) ============ -->
+  <div class="container">
+    <h1>CommissionFlow</h1>
+    <p class="subtitle">Simple sales commission calculator</p>
+
+    <!-- Card 1: inputs -->
+    <section class="card">
+      <h2>1. Employee &amp; Sales</h2>
+      <div class="grid">
+        <div>
+          <label for="staffProfile">Staff member</label>
+          <select id="staffProfile"></select> <!-- filled by JavaScript from the STAFF list -->
+        </div>
+        <div id="nameField" class="hidden">
+          <label for="name">Employee name (custom only)</label>
+          <input id="name" type="text" value="">
+        </div>
+        <div>
+          <label for="sales">Enrolled students (total)</label>
+          <input id="sales" type="number" min="0" step="1" value="8">
+        </div>
+        <div>
+          <label for="staffType">Staff type</label>
+          <select id="staffType">
+            <option value="marketing">Marketing staff</option>
+            <option value="agentOverride">Marketing staff + agent override</option>
+            <option value="flat">Non-marketing (flat rate)</option>
+          </select>
+        </div>
+        <!-- Only shown for "Marketing staff + agent override" -->
+        <div id="agentField" class="hidden">
+          <label for="agentSales">Of those, recruited by an agent</label>
+          <input id="agentSales" type="number" min="0" step="1" value="0">
+        </div>
+      </div>
+    </section>
+
+    <!-- Card 2: configurable rates -->
+    <section class="card">
+      <h2>2. Commission Rates (RM)</h2>
+      <p class="note" id="rateNote"></p>
+      <div class="grid">
+        <!-- class="tier-field": hidden for flat-rate staff -->
+        <div class="tier-field">
+          <label for="tierLimit">Tier 1 covers the first ___ students</label>
+          <input id="tierLimit" type="number" min="0" step="1" value="5">
+        </div>
+        <div class="tier-field">
+          <label for="rate1">Tier 1 rate (each)</label>
+          <input id="rate1" type="number" min="0" step="0.01" value="150">
+        </div>
+        <div class="tier-field">
+          <label for="rate2">Tier 2 rate (each, after Tier 1)</label>
+          <input id="rate2" type="number" min="0" step="0.01" value="200">
+        </div>
+        <div id="agentRateField" class="hidden">
+          <label for="agentRate">Agent override (each agent student)</label>
+          <input id="agentRate" type="number" min="0" step="0.01" value="30">
+        </div>
+        <div id="flatRateField" class="hidden">
+          <label for="flatRate">Flat rate (each student)</label>
+          <input id="flatRate" type="number" min="0" step="0.01" value="500">
+        </div>
+      </div>
+
+      <div class="buttons">
+        <button class="primary" id="calcBtn">Calculate</button>
+        <button id="resetBtn">Reset</button>
+      </div>
+      <div class="error" id="error"></div>
+    </section>
+
+    <!-- Card 3: results (hidden until we calculate) -->
+    <section class="card hidden" id="results">
+      <h2>3. Calculation Breakdown</h2>
+      <p id="summaryLine"></p>
+      <table>
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th class="num">Qty</th>
+            <th class="num">Rate (RM)</th>
+            <th class="num">Amount (RM)</th>
+          </tr>
+        </thead>
+        <tbody id="breakdownBody"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <!-- ============ JavaScript: the BEHAVIOUR (what happens) ============ -->
+  <script>
+    // --- STAFF PROFILES: each person's approved commission rates ---
+    // To add or change someone, edit this list. Nothing else needs touching.
+    //   staffType: "marketing" | "agentOverride" | "flat"
+    const STAFF = [
+      { id: "mira",     name: "Mira",     staffType: "marketing",     tierLimit: 5, rate1: 150, rate2: 200, agentRate: 30, flatRate: 500 },
+      { id: "tricia",   name: "Tricia",   staffType: "marketing",     tierLimit: 5, rate1: 150, rate2: 200, agentRate: 30, flatRate: 500 },
+      { id: "douglas",  name: "Douglas",  staffType: "marketing",     tierLimit: 5, rate1: 150, rate2: 200, agentRate: 30, flatRate: 500 },
+      { id: "david",    name: "David",    staffType: "agentOverride", tierLimit: 5, rate1: 150, rate2: 200, agentRate: 30, flatRate: 500 },
+      { id: "bibiyana", name: "Bibiyana", staffType: "flat",          tierLimit: 5, rate1: 150, rate2: 200, agentRate: 30, flatRate: 500 }
+    ];
+
+    // --- Helper: format a number as money, e.g. 1350 -> "1,350.00" ---
+    function money(value) {
+      return value.toLocaleString("en-MY", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    // --- Helper: grab an element by its id ---
+    function el(id) {
+      return document.getElementById(id);
+    }
+
+    // --- The CALCULATION (pure maths, no page-touching) ---
+
+    // Tiered pay: the first `limit` students earn rate1, the rest earn rate2.
+    function tieredCommission(count, limit, rate1, rate2) {
+      const tier1Qty = Math.min(count, limit);
+      const tier2Qty = Math.max(count - limit, 0);
+      return {
+        tier1Qty, tier2Qty,
+        tier1Amount: tier1Qty * rate1,
+        tier2Amount: tier2Qty * rate2
+      };
+    }
+
+    // Works out the breakdown lines and the total for ONE staff member.
+    // staffType decides which rules apply:
+    //   "marketing"     -> tiers on all students
+    //   "agentOverride" -> tiers on OWN students + flat override per AGENT student
+    //   "flat"          -> one flat rate per student
+    function calculateCommission(input) {
+      const { staffType, sales, agentSales, tierLimit, rate1, rate2, agentRate, flatRate } = input;
+      const lines = []; // each line: { label, qty, rate, amount }
+
+      if (staffType === "flat") {
+        lines.push({ label: "Flat commission", qty: sales, rate: flatRate, amount: sales * flatRate });
+      } else {
+        // Agent students are paid the override instead of tiers, so
+        // they are taken out of the tier count.
+        const ownSales = staffType === "agentOverride" ? sales - agentSales : sales;
+        const t = tieredCommission(ownSales, tierLimit, rate1, rate2);
+        lines.push({ label: "Tier 1 commission", qty: t.tier1Qty, rate: rate1, amount: t.tier1Amount });
+        lines.push({ label: "Tier 2 commission", qty: t.tier2Qty, rate: rate2, amount: t.tier2Amount });
+        if (staffType === "agentOverride") {
+          lines.push({ label: "Agent override", qty: agentSales, rate: agentRate, amount: agentSales * agentRate });
+        }
+      }
+
+      const total = lines.reduce((sum, line) => sum + line.amount, 0);
+      return { lines, total };
+    }
+
+    // --- Show/hide fields depending on the staff type ---
+    function updateVisibleFields() {
+      const type = el("staffType").value;
+      el("agentField").classList.toggle("hidden", type !== "agentOverride");
+      el("agentRateField").classList.toggle("hidden", type !== "agentOverride");
+      el("flatRateField").classList.toggle("hidden", type !== "flat");
+      document.querySelectorAll(".tier-field").forEach(function (field) {
+        field.classList.toggle("hidden", type === "flat");
+      });
+    }
+
+    const STAFF_LABELS = {
+      marketing: "Marketing staff",
+      agentOverride: "Marketing staff + agent override",
+      flat: "Non-marketing (flat rate)"
+    };
+
+    // --- Read the form, check it, calculate, show it ---
+    function handleCalculate() {
+      // 1. READ input (everything from a text box arrives as text)
+      const input = {
+        name: el("name").value.trim(),
+        staffType: el("staffType").value,
+        sales: Number(el("sales").value),
+        agentSales: Number(el("agentSales").value),
+        tierLimit: Number(el("tierLimit").value),
+        rate1: Number(el("rate1").value),
+        rate2: Number(el("rate2").value),
+        agentRate: Number(el("agentRate").value),
+        flatRate: Number(el("flatRate").value)
+      };
+      if (input.staffType !== "agentOverride") input.agentSales = 0;
+
+      // 2. VALIDATE (basic version; we'll improve this in Stage 3)
+      el("error").textContent = "";
+      if (input.name === "") {
+        el("error").textContent = "Please enter the employee's name.";
+        return;
+      }
+      const numbers = [input.sales, input.agentSales, input.tierLimit,
+                       input.rate1, input.rate2, input.agentRate, input.flatRate];
+      if (numbers.some(n => isNaN(n) || n < 0)) {
+        el("error").textContent = "All numbers must be filled in and not negative.";
+        return;
+      }
+      if (!Number.isInteger(input.sales) || !Number.isInteger(input.agentSales)) {
+        el("error").textContent = "Student counts must be whole numbers.";
+        return;
+      }
+      if (input.agentSales > input.sales) {
+        el("error").textContent = "Agent students cannot be more than total enrolled students.";
+        return;
+      }
+
+      // 3. CALCULATE
+      const result = calculateCommission(input);
+
+      // 4. DISPLAY
+      el("summaryLine").textContent =
+        input.name + " (" + STAFF_LABELS[input.staffType] + ") — " +
+        input.sales + " enrolled student(s)";
+
+      let rows = result.lines.map(line => `
+        <tr>
+          <td>${line.label}</td>
+          <td class="num">${line.qty}</td>
+          <td class="num">${money(line.rate)}</td>
+          <td class="num">${money(line.amount)}</td>
+        </tr>`).join("");
+
+      rows += `
+        <tr class="total-row">
+          <td>Total commission</td>
+          <td></td><td></td>
+          <td class="num">RM ${money(result.total)}</td>
+        </tr>`;
+
+      el("breakdownBody").innerHTML = rows;
+      el("results").classList.remove("hidden");
+    }
+
+    // --- Reset everything back to blank/default ---
+    function handleReset() {
+      el("name").value = "";
+      el("sales").value = "";
+      el("staffType").value = "marketing";
+      el("agentSales").value = 0;
+      el("tierLimit").value = 5;
+      el("rate1").value = 150;
+      el("rate2").value = 200;
+      el("agentRate").value = 30;
+      el("flatRate").value = 500;
+      el("error").textContent = "";
+      el("results").classList.add("hidden");
+      el("staffProfile").value = STAFF[0].id;
+      applyProfile();
+    }
+
+    // --- Fill the form from the chosen staff profile and lock the rates ---
+    function applyProfile() {
+      const profile = STAFF.find(p => p.id === el("staffProfile").value); // undefined = Custom
+      const locked = Boolean(profile);
+
+      if (profile) {
+        el("name").value = profile.name;
+        el("staffType").value = profile.staffType;
+        el("tierLimit").value = profile.tierLimit;
+        el("rate1").value = profile.rate1;
+        el("rate2").value = profile.rate2;
+        el("agentRate").value = profile.agentRate;
+        el("flatRate").value = profile.flatRate;
+      }
+
+      // Locked (disabled) fields still hold their values; the user just can't edit them.
+      ["staffType", "tierLimit", "rate1", "rate2", "agentRate", "flatRate"].forEach(function (id) {
+        el(id).disabled = locked;
+      });
+      el("nameField").classList.toggle("hidden", locked);
+      el("rateNote").textContent = locked
+        ? "Approved rates for " + profile.name + ". Choose \"Custom\" above to enter different rates."
+        : "Custom rates: not an approved staff profile.";
+      updateVisibleFields();
+    }
+
+    // --- Connect buttons to functions ("when clicked, run this") ---
+    el("calcBtn").addEventListener("click", handleCalculate);
+    el("resetBtn").addEventListener("click", handleReset);
+    el("staffType").addEventListener("change", updateVisibleFields);
+    // Build the staff dropdown from the STAFF list, plus a Custom option
+    STAFF.forEach(function (p) {
+      el("staffProfile").add(new Option(p.name, p.id));
+    });
+    el("staffProfile").add(new Option("Custom (manual rates)", "custom"));
+    el("staffProfile").addEventListener("change", applyProfile);
+    applyProfile(); // set up the form when the page first loads
+  </script>
+</body>
+</html>
